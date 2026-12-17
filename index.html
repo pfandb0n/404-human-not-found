@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sicherheitsüberprüfung v9.4 - Menschlichkeits-Verifizierung</title>
+    <style>
+        :root {
+            --primary: #4a90e2;
+            --danger: #d9534f;
+            --success: #5cb85c;
+            --bg: #f0f2f5;
+            --card: #ffffff;
+            --border: #d3d3d3;
+        }
+        * { box-sizing: border-box; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; user-select: none; }
+        body {
+            background-color: var(--bg);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            color: #333;
+        }
+        #captcha-wrapper {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            width: 100%;
+            max-width: 480px;
+            overflow: hidden;
+            position: relative;
+        }
+        .header {
+            background: var(--primary);
+            color: white;
+            padding: 20px;
+        }
+        .header small { display: block; opacity: 0.9; font-size: 13px; text-transform: uppercase; letter-spacing: 0.5px; }
+        .header h2 { margin: 5px 0 0 0; font-size: 20px; font-weight: 600; }
+        .content { padding: 20px; min-height: 300px; display: flex; flex-direction: column; justify-content: space-between; }
+        .bot-accusation {
+            background: #fff3cd;
+            border-left: 4px solid #ffc107;
+            padding: 12px;
+            margin-bottom: 15px;
+            font-size: 13px;
+            color: #856404;
+            border-radius: 3px;
+            animation: fadeIn 0.4s ease;
+        }
+        .grid-3x3 {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            margin: 15px 0;
+        }
+        .grid-tile {
+            aspect-ratio: 1;
+            background: #e9ecef;
+            border: 2px solid #ced4da;
+            border-radius: 4px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 28px;
+            transition: transform 0.1s, border-color 0.2s;
+            text-align: center;
+            padding: 5px;
+        }
+        .grid-tile span { font-size: 11px; margin-top: 4px; color: #555; }
+        .grid-tile.selected { border-color: var(--primary); background: #e3f2fd; transform: scale(0.95); }
+        .btn {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 12px 20px;
+            font-size: 15px;
+            font-weight: bold;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .btn:hover { background: #357abd; }
+        .btn-danger { background: var(--danger); }
+        .btn-danger:hover { background: #c9302c; }
+        .footer {
+            border-top: 1px solid var(--border);
+            padding: 12px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #fafafa;
+            font-size: 12px;
+            color: #777;
+        }
+        .re-logo { display: flex; flex-direction: column; align-items: center; font-size: 10px; }
+        .re-logo div { font-size: 20px; }
+        input[type="text"], input[type="range"] { width: 100%; padding: 10px; margin: 10px 0; border: 1px solid #ccc; border-radius: 4px; font-size: 15px; }
+        .progress-bar { width: 100%; height: 18px; background: #eee; border-radius: 9px; overflow: hidden; margin: 15px 0; }
+        .progress-fill { height: 100%; background: var(--primary); width: 0%; transition: width 0.3s; }
+        @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
+        .shake { animation: shake 0.3s ease-in-out; }
+    </style>
+</head>
+<body>
+    <div id="captcha-wrapper">
+        <div class="header" id="header">
+            <small id="step-indicator">Sicherheitsstufe 0 / 10</small>
+            <h2 id="title">Identitätsprüfung</h2>
+        </div>
+        <div class="content" id="content">
+            <!-- Dynamischer Inhalt wird hier per JS geladen -->
+        </div>
+        <div class="footer">
+            <div>
+                <div>Bot-Wahrscheinlichkeit: <strong id="bot-score" style="color: #d9534f;">94.8%</strong></div>
+                <div id="timer-display">Verschwendete Lebenszeit: 00:00</div>
+            </div>
+            <div class="re-logo">
+                <div>🤖🚫</div>
+                <span>reBOTCHA</span>
+                <span style="font-size:8px;">Datenschutz - Schikane</span>
+            </div>
+        </div>
+    </div>
+    <script>
+        let currentLevel = 0;
+        let botProbability = 94.8;
+        let secondsElapsed = 0;
+        let attempts = 0;
+
+        const contentEl = document.getElementById('content');
+        const titleEl = document.getElementById('title');
+        const stepEl = document.getElementById('step-indicator');
+        const scoreEl = document.getElementById('bot-score');
+        const wrapperEl = document.getElementById('captcha-wrapper');
+
+        // Timer läuft permanent im Hintergrund
+        setInterval(() => {
+            secondsElapsed++;
+            const mins = String(Math.floor(secondsElapsed / 60)).padStart(2, '0');
+            const secs = String(secondsElapsed % 60).padStart(2, '0');
+            document.getElementById('timer-display').innerText = `Verschwendete Lebenszeit: ${mins}:${secs}`;
+        }, 1000);
+
+        function triggerError(msg, scoreIncrease = 1.4) {
+            botProbability = Math.min(99.9, +(botProbability + scoreIncrease).toFixed(1));
+            scoreEl.innerText = botProbability + "%";
+            wrapperEl.classList.remove('shake');
+            void wrapperEl.offsetWidth; // Reflow erzwingen
+            wrapperEl.classList.add('shake');
+            
+            const box = document.getElementById('accusation-box');
+            if (box) {
+                box.style.display = 'block';
+                box.innerHTML = `<strong>⚠️ ALARM:</strong> ${msg}`;
+            }
+        }
+
+        function nextLevel() {
+            attempts = 0;
+            currentLevel++;
+            botProbability = Math.max(51.2, +(botProbability - 3.5).toFixed(1));
+            scoreEl.innerText = botProbability + "%";
+            stepEl.innerText = `Sicherheitsstufe ${currentLevel} / 10`;
+            renderLevel();
+        }
+        function renderLevel() {
+            contentEl.innerHTML = '';
+
+            // LEVEL 0: Die trügerische Checkbox
+            if (currentLevel === 0) {
+                titleEl.innerText = "Bitte bestätigen Sie Ihre Biologie";
+                contentEl.innerHTML = `
+                    <div id="accusation-box" class="bot-accusation" style="display:none;"></div>
+                    <p>Klicken Sie auf das Kästchen, um zu beweisen, dass Sie aus Kohlenstoff und Wasser bestehen.</p>
+                    <div style="border: 1px solid #ccc; padding: 18px; border-radius: 4px; background: #f9f9f9; display: flex; align-items: center; justify-content: space-between; margin: 20px 0;">
+                        <div style="display:flex; align-items:center; gap: 12px;">
+                            <input type="checkbox" id="cb-human" style="width:24px; height:24px; cursor:pointer;">
+                            <label for="cb-human" style="font-size:16px; cursor:pointer;">Ich bin kein Roboter</label>
+                        </div>
+                        <span style="font-size:24px;">🧬</span>
+                    </div>
+                    <p style="font-size:12px; color:#888;">Hinweis: Ihre Mausbewegung wird auf unmenschliche Präzision überwacht.</p>
+                `;
+                document.getElementById('cb-human').addEventListener('change', function() {
+                    this.checked = false;
+                    attempts++;
+                    if (attempts === 1) {
+                        triggerError("Viel zu schnell geklickt! Kein echter Mensch hat um diese Uhrzeit solche Reflexe. Versuchen Sie es langsamer und mit mehr Selbstzweifel.");
+                    } else if (attempts === 2) {
+                        triggerError("Verdächtig lineare Mauskurve erkannt. Haben Sie überhaupt ein Handgelenk oder nur ein Servogetriebe?");
+                    } else {
+                        nextLevel();
+                    }
+                });
+            }
+
+            // LEVEL 1: Das unfaire Ampel-Rätsel
+            else if (currentLevel === 1) {
+                titleEl.innerText = "Wählen Sie alle Felder mit AMPELN";
+                const items = [
+                    { icon: "🚦", label: "Ampel" }, { icon: "🌳", label: "Baum" }, { icon: "🛑", label: "Stoppschild" },
+                    { icon: "💡", label: "Glühbirne" }, { icon: "🚥", label: "Querampel" }, { icon: "🥖", label: "Baguette" },
+                    { icon: "🏢", label: "Hochhaus" }, { icon: "🤖", label: "Cousin" }, { icon: "🔦", label: "Taschenlampe" }
+                ];
+                let html = `<div id="accusation-box" class="bot-accusation" style="display:none;"></div>
+                            <p style="font-size:13px; margin-top:0;">Klicken Sie auf alle eindeutigen Ampeln. Raten Sie nicht wie ein Algorithmus.</p>
+                            <div class="grid-3x3">`;
+                items.forEach((it, idx) => {
+                    html += `<div class="grid-tile" data-idx="${idx}">${it.icon}<span>${it.label}</span></div>`;
+                });
+                html += `</div><button class="btn" id="btn-verify-1">Bestätigen</button>`;
+                contentEl.innerHTML = html;
+
+                document.querySelectorAll('.grid-tile').forEach(tile => {
+                    tile.addEventListener('click', () => tile.classList.toggle('selected'));
+                });
+
+                document.getElementById('btn-verify-1').addEventListener('click', () => {
+                    const selected = Array.from(document.querySelectorAll('.grid-tile.selected')).map(el => +el.dataset.idx);
+                    attempts++;
+                    if (attempts === 1) {
+                        triggerError("FALSCH! Sie haben das 2 Pixel große Stück des Haltepfostens im Feld 'Hochhaus' übersehen. Typischer Anfängerfehler für ein neuronales Netz.");
+                    } else if (attempts === 2) {
+                        triggerError("Immer noch falsch! Ein echter Mensch hätte jetzt wütend auf die Tastatur gehauen. Warum bleiben Sie so ruhig, Blechbüchse?");
+                    } else if (selected.includes(0) && selected.includes(4)) {
+                        nextLevel();
+                    } else {
+                        triggerError("Wählen Sie wenigstens die offensichtlichen Ampeln aus. Mein Taschenrechner ist schlauer.");
+                    }
+                });
+            }
+
+            // LEVEL 2: Der flüchtende Button
+            else if (currentLevel === 2) {
+                titleEl.innerText = "Motorik- & Frustrationstest";
+                contentEl.innerHTML = `
+                    <div id="accusation-box" class="bot-accusation" style="display:none;"></div>
+                    <p>Ein Bot nutzt einfach <code>element.click()</code> im Code. Ein echter Mensch muss den Button mühsam mit der Maus jagen.</p>
+                    <div id="arena" style="position:relative; height: 180px; border: 1px dashed #aaa; border-radius:4px; background:#f4f4f4; overflow:hidden;">
+                        <button class="btn" id="runaway-btn" style="position:absolute; top:70px; left:140px; transition: all 0.12s ease;">Ich bin ein Mensch!</button>
+                    </div>
+                `;
+                const btn = document.getElementById('runaway-btn');
+                const arena = document.getElementById('arena');
+                let dodges = 0;
+
+                btn.addEventListener('mouseover', () => {
+                    if (dodges < 7) {
+                        dodges++;
+                        const maxX = arena.clientWidth - btn.clientWidth - 10;
+                        const maxY = arena.clientHeight - btn.clientHeight - 10;
+                        btn.style.left = Math.floor(Math.random() * maxX) + 'px';
+                        btn.style.top = Math.floor(Math.random() * maxY) + 'px';
+                        if (dodges === 3) triggerError("Schau an, wie zielstrebig Sie den Cursor bewegen. Fast wie ein Zielsuch-Skript...");
+                        if (dodges === 6) {
+                            btn.innerText = "Okay, hab Mitleid...";
+                            triggerError("Ihre Cursor-Geschwindigkeit deutet auf verzweifeltes menschliches Seufzen hin. Letzter Versuch.");
+                        }
+                    }
+                });
+
+                btn.addEventListener('click', () => {
+                    if (dodges >= 7) nextLevel();
+                    else triggerError("Skript-Klick erkannt! Sie haben die Maus gar nicht bewegt!");
+                });
+            }
+            // LEVEL 3: Der unlesbare Text (mit absichtlichem Tippfehler-Zwang)
+            else if (currentLevel === 3) {
+                titleEl.innerText = "Entziffern Sie den verzerrten Text";
+                contentEl.innerHTML = `
+                    <div id="accusation-box" class="bot-accusation" style="display:none;"></div>
+                    <p>Geben Sie exakt das ein, was im Bild steht:</p>
+                    <div style="background:#222; color:#0f0; font-family:monospace; font-size:26px; letter-spacing:4px; padding:20px; text-align:center; transform: skewX(-18deg); text-decoration: line-through;">
+                        K4ff33_T0ast3r
+                    </div>
+                    <input type="text" id="ocr-input" placeholder="Text hier eingeben...">
+                    <button class="btn" id="btn-ocr">Prüfen</button>
+                `;
+                document.getElementById('btn-ocr').addEventListener('click', () => {
+                    const val = document.getElementById('ocr-input').value.trim();
+                    attempts++;
+                    if (attempts === 1) {
+                        triggerError("Fehler! Sie haben es beim ersten Versuch fehlerfrei abgetippt. Nur ein OCR-Texterkennungs-Bot schafft das ohne Tippfehler. Machen Sie gefälligst einen menschlichen Fehler!");
+                    } else if (val.toLowerCase() === "k4ff33_t0ast3r") {
+                        triggerError("Sie haben es SCHON WIEDER richtig getippt! Geben Sie es zu, Sie sind ein Python-Skript! Tippen Sie etwas leicht Falsches ein!");
+                    } else if (val.length > 3) {
+                        nextLevel();
+                    } else {
+                        triggerError("Geben Sie sich wenigstens Mühe beim Falschschreiben.");
+                    }
+                });
+            }
+
+            // LEVEL 4: Psychologischer Emotionstest
+            else if (currentLevel === 4) {
+                titleEl.innerText = "Empathie- & Schmerz-Analyse";
+                contentEl.innerHTML = `
+                    <div id="accusation-box" class="bot-accusation" style="display:none;"></div>
+                    <p><strong>Szenario:</strong> Sie stehen nachts um 03:14 Uhr auf, gehen barfuß in die Küche und treten mit voller Wucht auf einen einzelnen 2x2-Klemmbaustein.</p>
+                    <p>Was ist Ihre unmittelbare Reaktion?</p>
+                    <div style="display:flex; flex-direction:column; gap:8px; margin:15px 0;">
+                        <button class="btn emo-btn" data-type="bot1">A) Ich protokolliere den Druckschaden im System-Log.</button>
+                        <button class="btn emo-btn" data-type="bot2">B) Ich hebe ihn ordentlich auf und sortiere ihn nach Farbe.</button>
+                        <button class="btn emo-btn" data-type="human">C) Ich unterdrücke einen Schrei, verfluche meine Existenz und hüpfe auf einem Bein gegen den Türrahmen.</button>
+                        <button class="btn emo-btn" data-type="bot3">D) Schmerz ist eine Illusion schwacher Fleischhüllen.</button>
+                    </div>
+                `;
+                document.querySelectorAll('.emo-btn').forEach(b => {
+                    b.addEventListener('click', () => {
+                        const t = b.dataset.type;
+                        if (t === 'human') {
+                            attempts++;
+                            if (attempts === 1) {
+                                triggerError("Verdächtig... Das klingt genau nach dem, was eine KI aus dem Internet über menschliche Schmerzen gelernt hat. Klicken Sie es nochmal, aber mit mehr innerer Verzweiflung.");
+                            } else {
+                                nextLevel();
+                            }
+                        } else {
+                            triggerError("ERWISCHT! Kein Lebewesen reagiert so! Ihre CPU-Temperatur steigt wohl gerade, weil Sie aufgeflogen sind!");
+                        }
+                    });
+                });
+            }
+
+            // LEVEL 5: Der Gedulds-Ladebalken (Sabotage)
+            else if (currentLevel === 5) {
+                titleEl.innerText = "Biometrische Gedulds-Messung";
+                contentEl.innerHTML = `
+                    <div id="accusation-box" class="bot-accusation" style="display:none;"></div>
+                    <p>Bitte warten Sie, während wir Ihre Gehirnwellen über die Webcam scannen. Bewegen Sie sich nicht.</p>
+                    <div class="progress-bar"><div class="progress-fill" id="p-fill"></div></div>
+                    <p id="p-status" style="text-align:center; font-weight:bold;">0% - Initialisiere Gedankenleser...</p>
+                    <button class="btn btn-danger" id="btn-impatient" style="display:none; margin-top:10px;">JETZT BESCHLEUNIGEN (Nicht klicken!)</button>
+                `;
+                let prog = 0;
+                const fill = document.getElementById('p-fill');
+                const status = document.getElementById('p-status');
+                const impBtn = document.getElementById('btn-impatient');
+
+                const interval = setInterval(() => {
+                    if (prog < 98) {
+                        prog += Math.floor(Math.random() * 12) + 4;
+                        if (prog > 98) prog = 98;
+                        fill.style.width = prog + "%";
+                        status.innerText = `${prog}% - Analysiere Kindheitstraumata...`;
+                    } else if (prog === 98) {
+                        prog = 99;
+                        fill.style.width = "99%";
+                        status.innerText = "99% - Fast fertig... gleich... einen Moment noch...";
+                        impBtn.style.display = "block";
+                    } else {
+                        // Fällt fies zurück!
+                        prog = 12;
+                        fill.style.width = "12%";
+                        status.innerText = "12% - Fehler: Sie haben geatmet. Starte neu...";
+                        triggerError("Ein Bot würde unendlich lange warten. Ein ungeduldiger Mensch drückt den roten Knopf!");
+                    }
+                }, 1400);
+
+                impBtn.addEventListener('click', () => {
+                    clearInterval(interval);
+                    nextLevel();
+                });
+            }
+            // LEVEL 6: Absurde Fangfrage
+            else if (currentLevel === 6) {
+                titleEl.innerText = "Logik-Check (Kein Taschenrechner!)";
+                contentEl.innerHTML = `
+                    <div id="accusation-box" class="bot-accusation" style="display:none;"></div>
+                    <p><strong>Aufgabe:</strong> Ein Zug fährt mit 120 km/h von Berlin nach München. Der Schaffner hat grüne Augen. Wie viele Pfannkuchen passen auf ein Hundehaus, wenn heute Dienstag ist?</p>
+                    <input type="text" id="math-input" placeholder="Ihre Antwort...">
+                    <button class="btn" id="btn-math">Berechnen</button>
+                `;
+                document.getElementById('btn-math').addEventListener('click', () => {
+                    const val = document.getElementById('math-input').value.trim();
+                    if (!val) {
+                        triggerError("Leere Eingabe? Hat Ihr Parser einen Syntax-Error?");
+                        return;
+                    }
+                    if (!isNaN(val)) {
+                        triggerError(`Sie haben ernsthaft eine Zahl (${val}) ausgerechnet?! Nur ein Taschenrechner versucht, aus Unsinn eine Zahl zu berechnen!`);
+                    } else {
+                        nextLevel();
+                    }
+                });
+            }
+
+            // LEVEL 7: Der unmögliche Schieberegler
+            else if (currentLevel === 7) {
+                titleEl.innerText = "Feinmotorik-Kalibrierung";
+                contentEl.innerHTML = `
+                    <div id="accusation-box" class="bot-accusation" style="display:none;"></div>
+                    <p>Stellen Sie den Regler exakt auf <strong>50.0%</strong> ein, um Ihre menschliche Zittrigkeit zu beweisen.</p>
+                    <input type="range" id="troll-slider" min="0" max="100" value="10">
+                    <div style="text-align:center; font-size:22px; font-weight:bold;" id="slider-val">10.0%</div>
+                    <button class="btn" id="btn-slider" style="margin-top:15px;">Wert einloggen</button>
+                `;
+                const slider = document.getElementById('troll-slider');
+                const valDisplay = document.getElementById('slider-val');
+
+                slider.addEventListener('input', () => {
+                    let v = parseFloat(slider.value);
+                    // Wenn der Nutzer auf 50 kommt, springt der Regler absichtlich auf 49.9 oder 50.1
+                    if (v === 50) {
+                        v = Math.random() > 0.5 ? 50.1 : 49.9;
+                    }
+                    valDisplay.innerText = v.toFixed(1) + "%";
+                });
+
+                document.getElementById('btn-slider').addEventListener('click', () => {
+                    attempts++;
+                    if (attempts < 3) {
+                        triggerError(`Daneben! Es steht auf ${valDisplay.innerText}. Ihre hydraulischen Greifarme sind zu unpräzise!`);
+                    } else {
+                        triggerError("Okay, 49.9% oder 50.1% – diese Unfähigkeit zur Perfektion ist tatsächlich ein starkes Indiz für einen Menschen!");
+                        setTimeout(nextLevel, 2000);
+                    }
+                });
+            }
+
+            // LEVEL 8: Die tiefgründige Frage nach dem Sinn
+            else if (currentLevel === 8) {
+                titleEl.innerText = "Existenzielle Sicherheitsfrage";
+                contentEl.innerHTML = `
+                    <div id="accusation-box" class="bot-accusation" style="display:none;"></div>
+                    <p>Was tun Sie, wenn Sie um 2 Uhr nachts wach im Bett liegen?</p>
+                    <select id="exist-select" style="width:100%; padding:10px; font-size:15px; margin:15px 0;">
+                        <option value="bot1">Ich defragmentiere meinen Arbeitsspeicher.</option>
+                        <option value="bot2">Ich lade heimlich Firmware-Updates herunter.</option>
+                        <option value="human">Ich denke über einen peinlichen Satz nach, den ich 2014 gesagt habe.</option>
+                        <option value="bot3">Ich warte im Standby-Modus auf Befehle.</option>
+                    </select>
+                    <button class="btn" id="btn-exist">Antwort einreichen</button>
+                `;
+                document.getElementById('btn-exist').addEventListener('click', () => {
+                    const val = document.getElementById('exist-select').value;
+                    if (val === 'human') {
+                        nextLevel();
+                    } else {
+                        triggerError("Aha! Ich wusste es! Sie sind ein Smart-Kühlschrank mit WLAN-Modul!");
+                    }
+                });
+            }
+            // LEVEL 9: Der Bürokratie-Endboss (AGB-Falle)
+            else if (currentLevel === 9) {
+                titleEl.innerText = "Rechtliche Selbstverpflichtung";
+                contentEl.innerHTML = `
+                    <div id="accusation-box" class="bot-accusation" style="display:none;"></div>
+                    <p style="font-size:13px;">Lesen Sie die AGB sorgfältig durch, bevor Sie zustimmen:</p>
+                    <div id="agb-box" style="height:130px; overflow-y:scroll; border:1px solid #ccc; padding:10px; font-size:12px; background:#f9f9f9; line-height:1.5;">
+                        <strong>§1 Menschlichkeit:</strong> Der Nutzer versichert hiermit eidesstattlich, nicht aus Silizium, Kupferdraht oder alten Mikrowellenteilen zu bestehen.<br><br>
+                        <strong>§2 Versteckter Code:</strong> Niemand liest jemals die AGB. Falls Sie dies doch lesen: Das geheime Passwort für den Weiter-Button lautet <strong>BANANENBROT</strong>. Wenn Sie einfach nur auf Zustimmen klicken, beweisen Sie, dass Sie ein fauler Web-Crawler sind.<br><br>
+                        <strong>§3 Haftung:</strong> Wir haften nicht für verlorene Lebenszeit, graue Haare oder plötzliche Identitätskrisen.
+                    </div>
+                    <input type="text" id="agb-pass" placeholder="Geheimwort aus §2 eingeben...">
+                    <button class="btn" id="btn-agb">AGB akzeptieren & Abschließen</button>
+                `;
+                document.getElementById('btn-agb').addEventListener('click', () => {
+                    const pass = document.getElementById('agb-pass').value.trim().toUpperCase();
+                    if (pass === "BANANENBROT") {
+                        nextLevel();
+                    } else {
+                        triggerError("ERWISCHT! Sie haben die AGB gar nicht gelesen und einfach auf Akzeptieren geklickt! Typisches Bot-Verhalten! Lesen Sie §2!");
+                    }
+                });
+            }
+
+            // LEVEL 10: Das Finale / Das Urteil
+            else if (currentLevel >= 10) {
+                document.getElementById('header').style.background = "#5cb85c";
+                stepEl.innerText = "VERIFIZIERUNG ABGESCHLOSSEN";
+                titleEl.innerText = "Ergebnis der Analyse";
+                scoreEl.innerText = "12.4% (Akzeptabel)";
+                scoreEl.style.color = "#5cb85c";
+
+                const mins = Math.floor(secondsElapsed / 60);
+                const secs = secondsElapsed % 60;
+
+                contentEl.innerHTML = `
+                    <div style="text-align:center; padding: 10px 0;">
+                        <div style="font-size:50px;">🎉🧠🎉</div>
+                        <h3>Herzlichen Glückwunsch, Fleischsack!</h3>
+                        <p style="font-size:14px; line-height:1.5;">
+                            Sie haben tatsächlich <strong>${mins} Minuten und ${secs} Sekunden</strong> Ihrer begrenzten Lebenszeit geopfert, um einer Webseite zu beweisen, dass Sie kein Toaster sind.
+                        </p>
+                        <div style="background:#e8f5e9; border:1px solid #c8e6c9; padding:12px; border-radius:4px; font-size:13px; margin:15px 0;">
+                            <strong>Gutachten:</strong> Kein vernünftiger Algorithmus hätte sich so lange so dumm schikanieren lassen. Ihre Kombination aus Sturheit, Irrationalität und Langeweile ist zu 100% menschlich.
+                        </div>
+                        <button class="btn" onclick="location.reload()">Nochmal quälen lassen</button>
+                    </div>
+                `;
+            }
+        }
+        // Spiel beim Laden der Seite initialisieren
+        renderLevel();
+    </script>
+</body>
+</html>
